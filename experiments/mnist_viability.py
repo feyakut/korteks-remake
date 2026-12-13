@@ -288,6 +288,12 @@ def save_comparison_plot(results: List[Dict[str, Any]], out_path: Path) -> None:
 
     # Panel 3: Test Accuracy vs. Parameter Count (Efficiency)
     ax = axes[2]
+    label_offsets = {
+        "standard_3x3x2": (0, -28),
+        "single_5x5": (0, -28),
+        "pyra": (0, -28),
+        "pyra_fused": (0, 12),
+    }
     for r in results:
         c = color_map[r["block_type"]]
         params_k = r["parameters"] / 1000.0
@@ -304,16 +310,16 @@ def save_comparison_plot(results: List[Dict[str, Any]], out_path: Path) -> None:
         ax.annotate(
             f"{r['display_name']}\n({params_k:.1f}K, {acc_pct:.2f}%)",
             xy=(params_k, acc_pct),
-            xytext=(0, -24 if r["block_type"] == "single_5x5" else 10),
+            xytext=label_offsets.get(r["block_type"], (0, 12)),
             textcoords="offset points",
             ha="center",
             fontsize=8,
-            fontweight="semibold" if r["block_type"].startswith("pyra") else "normal",
+            fontweight="bold" if r["block_type"].startswith("pyra") else "normal",
         )
     ax.set_title("Test Accuracy vs. Parameter Count", fontsize=11, fontweight="bold")
     ax.set_xlabel("Trainable Parameters (Thousands)")
     ax.set_ylabel("Test Accuracy (%)")
-    ax.margins(x=0.22, y=0.28)
+    ax.margins(x=0.28, y=0.30)
     ax.grid(True, linestyle="--", alpha=0.35)
 
     fig.suptitle(
