@@ -18,3 +18,8 @@ Quick 2D sanity check before 3D segmentation (identical 3-stage CNN backbone, 6 
 | **Pyra-CNN + `1×1` Fusion** | **62,474** | **99.30%** | 0.0231 |
 
 Pyra-CNN matches the double-`3×3` baseline within 0.17 pp using **21.7% fewer parameters**, and outperforms the single-`5×5` ablation (+0.41 pp) with fewer parameters. Full curves and reproduction notes are in [docs/mnist_viability.md](docs/mnist_viability.md).
+
+## S3D-UNet (3D Segmentation Baseline)
+
+Implemented the 5-level **S3D-UNet** baseline (Chen et al., 2018) in [`src/korteks/blocks/s3d_block.py`](src/korteks/blocks/s3d_block.py) and [`src/korteks/models/s3d_unet.py`](src/korteks/models/s3d_unet.py): multi-view separable 3D residual blocks (parallel axial, sagittal, and coronal 2D+1D factorized branches with `InstanceNorm3d` + `LeakyReLU`), stride-2 downsampling/transposed-conv upsampling, and optional deep supervision (`3.71M` parameters at `[16, 32, 64, 128, 256]` for 4-modality BraTS volumes).
+
