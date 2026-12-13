@@ -19,7 +19,14 @@ Quick 2D sanity check before 3D segmentation (identical 3-stage CNN backbone, 6 
 
 Pyra-CNN matches the double-`3×3` baseline within 0.17 pp using **21.7% fewer parameters**, and outperforms the single-`5×5` ablation (+0.41 pp) with fewer parameters. Full curves and reproduction notes are in [docs/mnist_viability.md](docs/mnist_viability.md).
 
-## S3D-UNet (3D Segmentation Baseline)
+## S3D-UNet (Testing Baseline)
 
-Implemented the 5-level **S3D-UNet** baseline (Chen et al., 2018) in [`src/korteks/blocks/s3d_block.py`](src/korteks/blocks/s3d_block.py) and [`src/korteks/models/s3d_unet.py`](src/korteks/models/s3d_unet.py): multi-view separable 3D residual blocks (parallel axial, sagittal, and coronal 2D+1D factorized branches with `InstanceNorm3d` + `LeakyReLU`), stride-2 downsampling/transposed-conv upsampling, and optional deep supervision (`3.71M` parameters at `[16, 32, 64, 128, 256]` for 4-modality BraTS volumes).
+> *Note: `S3D-UNet` (Chen et al., 2018) was recreated here strictly for testing and head-to-head benchmarking against SP-Net.*
+
+5-level 3D U-Net using multi-view separable 3D residual blocks (axial, sagittal, and coronal 2D+1D convolutions) in [`src/korteks/blocks/s3d_block.py`](src/korteks/blocks/s3d_block.py) and [`src/korteks/models/s3d_unet.py`](src/korteks/models/s3d_unet.py) (`3.71M` params at `[16, 32, 64, 128, 256]`).
+
+## SP-Net (Separable Pyra-Net)
+
+Our core 3D segmentation model combining S3D-UNet's multi-view separable convolutions with **Pyra-Blocks** (`SeparablePyraBlock3D`: parallel `S3D-5×5×5` $\parallel$ double `S3D-3×3×3` concatenated along channels) plus lightweight entry/exit `S3D-3×3×3` optimization blocks at full resolution for lower-resource hardware ([`src/korteks/blocks/sp_block.py`](src/korteks/blocks/sp_block.py), [`src/korteks/models/sp_net.py`](src/korteks/models/sp_net.py)). Segmentation training and benchmarking pending (planned on GPU/Colab).
+
 

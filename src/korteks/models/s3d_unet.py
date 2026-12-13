@@ -1,6 +1,9 @@
 """S3D-UNet: Separable 3D U-Net for volumetric brain tumor segmentation.
 
-Faithful PyTorch implementation of:
+NOTE: This module is a clean-room PyTorch recreation of S3D-UNet built strictly
+for testing and head-to-head benchmarking against SP-Net.
+
+Reference:
     Chen, W., Liu, B., Peng, S., Sun, J., & Qiao, X. (2018).
     "S3D-UNet: Separable 3D U-Net for Brain Tumor Segmentation."
     MICCAI Brainlesion Workshop (BrainLes 2018), LNCS 11384, pp. 358-368.
