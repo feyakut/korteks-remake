@@ -1,0 +1,26 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Datasets (downloaded locally via scripts)
+/data/
+
+# Model checkpoints & temporary artifacts
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+
+# macOS
+.DS_Store
+
+# IDE / editors
+.vscode/
+.idea/
+*.swp
