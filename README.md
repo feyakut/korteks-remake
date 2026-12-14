@@ -27,7 +27,7 @@ Pyra-CNN matches the double-`3×3` baseline within 0.17 pp using **21.7% fewer p
 
 ## SP-Net (Separable Pyra-Net)
 
-Our core 3D segmentation model combining S3D-UNet's multi-view separable convolutions with **Pyra-Blocks** (`SeparablePyraBlock3D`: parallel `S3D-5×5×5` $\parallel$ double `S3D-3×3×3` concatenated along channels) plus lightweight entry/exit `S3D-3×3×3` optimization blocks at full resolution for lower-resource hardware ([`src/korteks/blocks/sp_block.py`](src/korteks/blocks/sp_block.py), [`src/korteks/models/sp_net.py`](src/korteks/models/sp_net.py)).
+Our core 3D segmentation model combining S3D-UNet's multi-view separable convolutions with **Pyra-Blocks** (`SeparablePyraBlock3D`: full-width double `S3D-3×3×3` $\parallel$ multi-view separable `5×5×5` concatenated with 3D Squeeze-and-Excitation channel fusion) plus lightweight entry/exit `S3D-3×3×3` optimization blocks at full resolution for lower-resource hardware ([`src/korteks/blocks/sp_block.py`](src/korteks/blocks/sp_block.py), [`src/korteks/models/sp_net.py`](src/korteks/models/sp_net.py)).
 
 Training & benchmarking notebook for MSD `Task01_BrainTumour`: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/feyakut/korteks-remake/blob/main/notebooks/train_colab.ipynb)
 
