@@ -120,17 +120,39 @@ def load_nifti_case(image_path: str | Path, label_path: str | Path) -> Tuple[np.
     return image, label
 
 
+def _cache_single_case(args: Tuple[Dict[str, str], str]) -> Dict[str, str]:
+    case, out_dir_str = args
+    out_dir = Path(out_dir_str)
+    cid = case["id"]
+    img_out = out_dir / f"{cid}_img.npy"
+    lbl_out = out_dir / f"{cid}_lbl.npy"
+
+    if not (img_out.exists() and lbl_out.exists()):
+        image, label = load_nifti_case(case["image"], case["label"])
+        np.save(img_out, image.astype(np.float16))
+        np.save(lbl_out, label.astype(np.uint8))
+
+    return {
+        "id": cid,
+        "image": str(img_out),
+        "label": str(lbl_out),
+    }
+
+
 def preprocess_msd_to_cache(
     msd_dir: str | Path,
     cache_dir: str | Path,
     max_cases: int | None = None,
+    num_workers: int | None = None,
 ) -> Path:
     """Preprocess MSD Task01 NIfTI files into a fast local ``.npy`` cache.
 
     Saves each case as ``<id>_img.npy`` (float16) and ``<id>_lbl.npy`` (uint8),
-    plus ``manifest.json`` with foreground voxel coordinates for fast
-    foreground-biased patch sampling.
+    plus ``manifest.json``. Uses parallel worker processes across CPU cores to
+    accelerate gzip NIfTI decompression.
     """
+    import os
+    from concurrent.futures import ProcessPoolExecutor
     from tqdm import tqdm
 
     cases = discover_msd_cases(msd_dir)
@@ -141,25 +163,25 @@ def preprocess_msd_to_cache(
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = out_dir / "manifest.json"
 
-    manifest: List[Dict[str, str]] = []
-    for case in tqdm(cases, desc="Caching MSD Task01 to SSD"):
-        cid = case["id"]
-        img_out = out_dir / f"{cid}_img.npy"
-        lbl_out = out_dir / f"{cid}_lbl.npy"
+    workers = num_workers if num_workers is not None else max(1, min(8, (os.cpu_count() or 2)))
+    tasks = [(case, str(out_dir)) for case in cases]
 
-        if not (img_out.exists() and lbl_out.exists()):
-            image, label = load_nifti_case(case["image"], case["label"])
-            np.save(img_out, image.astype(np.float16))
-            np.save(lbl_out, label.astype(np.uint8))
+    if workers <= 1 or len(tasks) <= 4:
+        manifest = [
+            _cache_single_case(t)
+            for t in tqdm(tasks, desc="Caching MSD Task01 to SSD")
+        ]
+    else:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            manifest = list(
+                tqdm(
+                    pool.map(_cache_single_case, tasks),
+                    total=len(tasks),
+                    desc=f"Caching MSD Task01 to SSD ({workers} workers)",
+                )
+            )
 
-        manifest.append(
-            {
-                "id": cid,
-                "image": str(img_out),
-                "label": str(lbl_out),
-            }
-        )
-
+    manifest.sort(key=lambda item: item["id"])
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return out_dir
 
