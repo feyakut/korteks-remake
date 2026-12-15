@@ -1,0 +1,45 @@
+{
+  "dataset": "MSD Task01_BrainTumour (BraTS subset)",
+  "split": {
+    "train_cases": 387,
+    "val_cases": 97,
+    "seed": 42
+  },
+  "training": {
+    "epochs": 60,
+    "patch_size": [128, 128, 128],
+    "base_channels": 16,
+    "num_levels": 5,
+    "effective_batch_size": 4,
+    "optimizer": "AdamW",
+    "lr": 0.0003,
+    "deep_supervision": true,
+    "eval_sliding_window_overlap": 0.5
+  },
+  "models": {
+    "s3d_unet": {
+      "display_name": "S3D-UNet (Baseline)",
+      "inference_parameters": 3714596,
+      "train_parameters_with_ds": 3715504,
+      "best_epoch": 55,
+      "eval_overlap_0.5": {
+        "dice_mean": 0.8178,
+        "dice_wt": 0.8872,
+        "dice_tc": 0.8155,
+        "dice_et": 0.7506
+      }
+    },
+    "sp_net": {
+      "display_name": "SP-Net (Separable Pyra-Net)",
+      "inference_parameters": 4330840,
+      "train_parameters_with_ds": 4331748,
+      "best_epoch": 55,
+      "eval_overlap_0.5": {
+        "dice_mean": 0.8241,
+        "dice_wt": 0.8906,
+        "dice_tc": 0.8191,
+        "dice_et": 0.7627
+      }
+    }
+  }
+}
