@@ -1,13 +1,4 @@
-"""BraTS / MSD composite region Dice metrics and 3D sliding-window inference.
-
-Computes the three standard clinical glioma segmentation metrics:
-  - **WT** (Whole Tumor):     Edema + Non-Enhancing + Enhancing
-  - **TC** (Tumor Core):      Non-Enhancing + Enhancing
-  - **ET** (Enhancing Tumor): Enhancing
-
-Supports both MSD Task01_BrainTumour labels (1=ED, 2=NCR/NET, 3=ET) and
-standard BraTS 2018-2021 labels (1=NCR/NET, 2=ED, 4=ET).
-"""
+"""BraTS / MSD region Dice metrics (WT, TC, ET) and 3D sliding-window inference."""
 
 from __future__ import annotations
 
@@ -37,12 +28,13 @@ def compute_brats_dice(
     target_labels: torch.Tensor,
     label_scheme: LabelScheme = "msd",
 ) -> Dict[str, float]:
-    """Compute WT, TC, ET, and Mean Dice on a single 3D prediction & label mask."""
     if label_scheme == "msd":
+        # MSD: 1=Edema, 2=Non-Enhancing, 3=Enhancing
         pred_wt, targ_wt = pred_labels >= 1, target_labels >= 1
         pred_tc, targ_tc = pred_labels >= 2, target_labels >= 2
         pred_et, targ_et = pred_labels == 3, target_labels == 3
     elif label_scheme == "brats":
+        # BraTS 2018-2021: 1=NCR/NET, 2=Edema, 4=Enhancing
         pred_wt, targ_wt = pred_labels > 0, target_labels > 0
         pred_tc = (pred_labels == 1) | (pred_labels == 4)
         targ_tc = (target_labels == 1) | (target_labels == 4)
@@ -66,7 +58,6 @@ def _gaussian_importance_map(
     sigma_scale: float = 0.125,
     device: torch.device | None = None,
 ) -> torch.Tensor:
-    """3D Gaussian weighting window to blend overlapping sliding-window patches."""
     axes = []
     for size in patch_size:
         coords = np.linspace(-0.5, 0.5, size, dtype=np.float32)
@@ -97,16 +88,11 @@ def sliding_window_inference_3d(
     sw_batch_size: int = 2,
     amp_dtype: torch.dtype | None = None,
 ) -> torch.Tensor:
-    """Run Gaussian-weighted 3D sliding-window inference on ``volume (1, C, D, H, W)``.
-
-    Returns full-volume logits of shape ``(1, num_classes, D, H, W)``.
-    """
     model.eval()
     device = volume.device
     _, _, orig_d, orig_h, orig_w = volume.shape
     pd, ph, pw = patch_size
 
-    # Pad volume if smaller than patch_size along any axis
     pad_d = max(0, pd - orig_d)
     pad_h = max(0, ph - orig_h)
     pad_w = max(0, pw - orig_w)

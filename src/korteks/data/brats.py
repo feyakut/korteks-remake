@@ -1,18 +1,6 @@
-"""3D MRI dataset utilities for MSD Task01_BrainTumour (BraTS subset).
+"""3D MRI dataset loader and .npy cache utilities for MSD Task01_BrainTumour.
 
-Supports:
-  1. Direct loading from unpacked ``Task01_BrainTumour`` NIfTI directories
-     (``imagesTr/*.nii.gz`` and ``labelsTr/*.nii.gz``).
-  2. One-time preprocessing into a fast local SSD ``.npy`` cache (tight brain
-     bounding-box crop + per-modality brain-mask z-score normalization stored
-     as float16 images and uint8 labels), eliminating gzip decompression
-     bottlenecks during GPU training on Colab Pro (L4 / A100).
-
-MSD Task01_BrainTumour label mapping:
-  - 0: Background
-  - 1: Peritumoral Edema (ED)
-  - 2: Non-Enhancing Tumor / Necrotic Core (NCR/NET)
-  - 3: GD-Enhancing Tumor (ET)
+MSD labels: 0=Background, 1=Edema (ED), 2=Non-Enhancing (NCR/NET), 3=Enhancing (ET).
 """
 
 from __future__ import annotations
@@ -30,7 +18,6 @@ MSD_TASK01_URL = "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task01_BrainT
 
 
 def discover_msd_cases(root_dir: str | Path) -> List[Dict[str, str]]:
-    """Return sorted list of ``{"id", "image", "label"}`` dicts from MSD Task01."""
     root = Path(root_dir)
     images_dir = root / "imagesTr"
     labels_dir = root / "labelsTr"
@@ -42,7 +29,7 @@ def discover_msd_cases(root_dir: str | Path) -> List[Dict[str, str]]:
 
     cases: List[Dict[str, str]] = []
     for img_path in sorted(images_dir.glob("*.nii*")):
-        # Skip macOS AppleDouble metadata files bundled inside MSD tarballs
+        # Skip macOS AppleDouble files bundled inside MSD tarballs
         if img_path.name.startswith("._"):
             continue
         lbl_path = labels_dir / img_path.name
@@ -67,7 +54,6 @@ def _crop_to_brain_bbox(
     label: np.ndarray,
     margin: int = 4,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Crop ``image (4, D, H, W)`` and ``label (D, H, W)`` to non-zero brain mask."""
     brain_mask = np.any(image > 0, axis=0) | (label > 0)
     coords = np.argwhere(brain_mask)
     if coords.size == 0:
@@ -81,7 +67,6 @@ def _crop_to_brain_bbox(
 
 
 def _normalize_modalities(image: np.ndarray) -> np.ndarray:
-    """Per-modality z-score normalization over non-zero brain voxels."""
     out = np.zeros_like(image, dtype=np.float32)
     for c in range(image.shape[0]):
         vol = image[c].astype(np.float32, copy=False)
@@ -98,7 +83,6 @@ def _normalize_modalities(image: np.ndarray) -> np.ndarray:
 
 
 def load_nifti_case(image_path: str | Path, label_path: str | Path) -> Tuple[np.ndarray, np.ndarray]:
-    """Load an MSD 4D NIfTI volume and 3D label mask as ``(4, D, H, W)`` & ``(D, H, W)``."""
     try:
         import nibabel as nib
     except ImportError as exc:  # pragma: no cover
@@ -109,7 +93,7 @@ def load_nifti_case(image_path: str | Path, label_path: str | Path) -> Tuple[np.
     img_raw = np.asarray(nib.load(str(image_path)).dataobj, dtype=np.float32)
     lbl_raw = np.asarray(nib.load(str(label_path)).dataobj, dtype=np.uint8)
 
-    # MSD Task01 images have shape (H, W, D, 4) -> transpose to (4, D, H, W)
+    # MSD images are stored as (H, W, D, 4) -> transpose to (4, D, H, W)
     if img_raw.ndim != 4 or img_raw.shape[-1] != 4:
         raise ValueError(f"Expected 4D MSD MRI with shape (H, W, D, 4), got {img_raw.shape}")
     image = np.transpose(img_raw, (3, 2, 0, 1))
@@ -145,12 +129,7 @@ def preprocess_msd_to_cache(
     max_cases: int | None = None,
     num_workers: int | None = None,
 ) -> Path:
-    """Preprocess MSD Task01 NIfTI files into a fast local ``.npy`` cache.
-
-    Saves each case as ``<id>_img.npy`` (float16) and ``<id>_lbl.npy`` (uint8),
-    plus ``manifest.json``. Uses parallel worker processes across CPU cores to
-    accelerate gzip NIfTI decompression.
-    """
+    """Preprocess NIfTI volumes to brain-cropped float16/uint8 .npy files."""
     import os
     from concurrent.futures import ProcessPoolExecutor
     from tqdm import tqdm
@@ -191,7 +170,6 @@ def split_cases(
     val_fraction: float = 0.2,
     seed: int = 42,
 ) -> Tuple[List[Dict[str, str]], List[Dict[str, str]]]:
-    """Deterministic patient-level train/val split."""
     indices = list(range(len(cases)))
     rng = random.Random(seed)
     rng.shuffle(indices)
@@ -241,13 +219,12 @@ def _sample_patch(
     use_fg = rng.random() < fg_prob
     center: Tuple[int, int, int] | None = None
     if use_fg:
-        # Favor rare tumor subregions (ET=3, TC=2) equally with edema (1)
+        # Sample rare subregions (ET/TC) equally with edema when foreground-cropping
         present_classes = [c for c in (1, 2, 3) if np.any(label == c)]
         if present_classes:
             chosen_class = int(rng.choice(present_classes))
             fg_coords = np.argwhere(label == chosen_class)
             pt = fg_coords[int(rng.integers(0, len(fg_coords)))]
-            # Add small jitter so the tumor isn't always dead-center
             jitter = rng.integers(-16, 17, size=3)
             center = (int(pt[0] + jitter[0]), int(pt[1] + jitter[1]), int(pt[2] + jitter[2]))
 
@@ -270,7 +247,6 @@ def _augment_patch(
     label: np.ndarray,
     rng: np.random.Generator,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    # Random 3D axis flips
     for axis in (1, 2, 3):
         if rng.random() < 0.5:
             image = np.flip(image, axis=axis)
@@ -279,14 +255,12 @@ def _augment_patch(
     image = np.ascontiguousarray(image, dtype=np.float32)
     label = np.ascontiguousarray(label, dtype=np.int64)
 
-    # Random per-modality intensity scale & shift over non-zero brain voxels
     brain = image != 0.0
     if rng.random() < 0.5:
         scale = rng.uniform(0.9, 1.1, size=(image.shape[0], 1, 1, 1)).astype(np.float32)
         shift = rng.uniform(-0.1, 0.1, size=(image.shape[0], 1, 1, 1)).astype(np.float32)
         image = np.where(brain, image * scale + shift, 0.0)
 
-    # Light Gaussian noise
     if rng.random() < 0.2:
         noise = rng.normal(0.0, 0.05, size=image.shape).astype(np.float32)
         image = np.where(brain, image + noise, 0.0)
@@ -295,8 +269,6 @@ def _augment_patch(
 
 
 class MSDBrainTumourDataset(Dataset):
-    """PyTorch Dataset for MSD Task01_BrainTumour (raw NIfTI or cached ``.npy``)."""
-
     def __init__(
         self,
         cases: Sequence[Dict[str, str]],

@@ -1,15 +1,4 @@
-"""Separable 3D (S3D) convolutional blocks for volumetric segmentation.
-
-Implements the multi-view separable 3D residual inception block introduced in:
-    Chen, W., Liu, B., Peng, S., Sun, J., & Qiao, X. (2018).
-    "S3D-UNet: Separable 3D U-Net for Brain Tumor Segmentation."
-    MICCAI Brainlesion Workshop (BrainLes 2018), LNCS 11384, pp. 358-368.
-
-Each S3D block factorizes 3D convolutions into three parallel orthogonal view
-branches — axial, sagittal, and coronal — each combining an in-plane 2D slice
-convolution with a through-plane 1D convolution, followed by channel fusion
-and a residual skip connection.
-"""
+"""Separable 3D (S3D) blocks from Chen et al. (2018), MICCAI BrainLes."""
 
 from __future__ import annotations
 
@@ -23,7 +12,6 @@ Orientation = Literal["axial", "sagittal", "coronal"]
 
 
 def _split_channels_three_ways(total_channels: int) -> Tuple[int, int, int]:
-    """Split ``total_channels`` as evenly as possible across 3 branches."""
     if total_channels < 3:
         raise ValueError(f"S3DBlock requires channels >= 3, got {total_channels}")
     base = total_channels // 3
@@ -36,15 +24,7 @@ def _split_channels_three_ways(total_channels: int) -> Tuple[int, int, int]:
 
 
 class SeparableConv3d(nn.Module):
-    """Anisotropic 2D+1D separable 3D convolution along an anatomical plane.
-
-    Factorizes a ``k x k x k`` 3D kernel into an in-plane 2D convolution
-    followed by an orthogonal 1D convolution, each normalized with
-    ``InstanceNorm3d`` and activated with ``LeakyReLU``:
-      - ``axial``:    (1, k, k) -> (k, 1, 1)
-      - ``sagittal``: (k, 1, k) -> (1, k, 1)
-      - ``coronal``:  (k, k, 1) -> (1, 1, k)
-    """
+    """Factorizes a k^3 conv into a 2D slice conv followed by an orthogonal 1D conv."""
 
     def __init__(
         self,
@@ -90,12 +70,7 @@ class SeparableConv3d(nn.Module):
 
 
 class S3DBlock(nn.Module):
-    """Multi-view Separable 3D residual inception block (Chen et al., 2018).
-
-    Processes the input volume in parallel across axial, sagittal, and coronal
-    separable branches, concatenates and fuses their features with a 1x1x1
-    projection, and adds a residual shortcut.
-    """
+    """Multi-view residual S3D block with parallel axial, sagittal, and coronal branches."""
 
     def __init__(
         self,
@@ -159,8 +134,6 @@ class S3DBlock(nn.Module):
 
 
 class TransitionDown3D(nn.Module):
-    """3D encoder downsampling: stride-2 3x3x3 conv -> InstanceNorm -> LeakyReLU."""
-
     def __init__(
         self,
         in_channels: int,
@@ -179,8 +152,6 @@ class TransitionDown3D(nn.Module):
 
 
 class TransitionUp3D(nn.Module):
-    """3D decoder upsampling: stride-2 3x3x3 transposed conv -> InstanceNorm -> LeakyReLU."""
-
     def __init__(
         self,
         in_channels: int,

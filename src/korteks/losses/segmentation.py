@@ -1,4 +1,4 @@
-"""Multi-class Soft Dice + Cross-Entropy loss with deep supervision support."""
+"""Soft Dice + Cross-Entropy loss with optional deep supervision."""
 
 from __future__ import annotations
 
@@ -10,12 +10,6 @@ import torch.nn.functional as F
 
 
 class DiceCELoss(nn.Module):
-    """Combined multi-class Cross-Entropy + Foreground Soft Dice loss.
-
-    Computes all reductions in float32 for numerical stability under AMP
-    (fp16/bf16) training.
-    """
-
     def __init__(
         self,
         num_classes: int = 4,
@@ -32,6 +26,7 @@ class DiceCELoss(nn.Module):
         self.smooth = smooth
 
     def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        # Compute reductions in float32 for stability under fp16/bf16 AMP
         logits_f32 = logits.float()
         targets_long = targets.long()
 
@@ -39,7 +34,6 @@ class DiceCELoss(nn.Module):
 
         probs = F.softmax(logits_f32, dim=1)
         one_hot = F.one_hot(targets_long, num_classes=self.num_classes)
-        # (B, D, H, W, C) -> (B, C, D, H, W)
         one_hot = one_hot.permute(0, 4, 1, 2, 3).float()
 
         start_cls = 0 if self.include_background else 1
@@ -56,8 +50,6 @@ class DiceCELoss(nn.Module):
 
 
 class DeepSupervisionLoss(nn.Module):
-    """Wraps a base segmentation loss to handle auxiliary deep-supervision outputs."""
-
     def __init__(self, base_loss: nn.Module) -> None:
         super().__init__()
         self.base_loss = base_loss
@@ -74,7 +66,7 @@ class DeepSupervisionLoss(nn.Module):
         if not aux_list:
             return self.base_loss(main_logits, targets)
 
-        # Ordered from finest (main) to coarsest aux head; aux_list from decoder is coarse -> fine
+        # Decoder emits aux heads coarse-to-fine; reverse to decay weights from full res
         ordered_heads = [main_logits] + list(reversed(aux_list))
         raw_weights = [0.5**i for i in range(len(ordered_heads))]
         weight_sum = sum(raw_weights)

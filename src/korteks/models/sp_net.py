@@ -1,20 +1,4 @@
-"""SP-Net (Separable Pyra-Net) for 3D brain tumor segmentation.
-
-Reconstructs the **SP-Net** architecture originally developed for KORTEKS
-(TÜBİTAK 2204-A):
-  - Combines the 5-level U-Net topology and multi-view S3D separable blocks of
-    S3D-UNet (Chen et al., 2018) with multi-scale **Pyra-Blocks** (parallel
-    5x5x5 and double 3x3x3 separable pathways concatenated along channels).
-  - Uses lightweight entry and exit optimization blocks at the full-resolution
-    first/last stages (Level 1) to reduce memory and compute overhead on
-    resource-constrained hardware, while deploying ``SeparablePyraBlock3D``
-    across all deeper encoder, bottleneck, and decoder levels.
-
-Default BraTS configuration:
-  - Input:  (B, 4, D, H, W) — 4 MRI modalities (T1, T1ce, T2, FLAIR)
-  - Levels: 5 stages with channel progression [16, 32, 64, 128, 256]
-  - Output: (B, num_classes, D, H, W) raw segmentation logits
-"""
+"""SP-Net (Separable Pyra-Net) for 3D brain tumor segmentation."""
 
 from __future__ import annotations
 
@@ -51,29 +35,6 @@ def _make_sp_stage(
 
 
 class SPNet(nn.Module):
-    """5-level Separable Pyra-Net (SP-Net) for 3D brain tumor segmentation.
-
-    Args:
-        in_channels: Number of input MRI modalities (4 for BraTS).
-        num_classes: Number of output segmentation classes (4 multi-class or
-            3 overlapping WT/TC/ET regions).
-        base_channels: Feature width at Level 1; doubles at each encoder level.
-        num_levels: Total number of resolution levels including bottleneck (default 5).
-        blocks_per_stage: Number of ``SeparablePyraBlock3D`` blocks at each deep
-            level (default 1, since each SP-Block already contains parallel
-            S3D-5x5x5 and double S3D-3x3x3 pathways).
-        lightweight_io_blocks: If True (default, matching the KORTEKS report),
-            use a lightweight single ``S3DBlock(kernel_size=3)`` at the full-
-            resolution entry and exit stages (Level 1) for compute/VRAM efficiency.
-            If False, use ``SeparablePyraBlock3D`` at Level 1 as well.
-        branch_5x5_ratio: Channel fraction for the 5x5x5 branch in each SP-Block.
-        fuse_1x1: Whether each SP-Block applies a 1x1x1 cross-branch fusion conv.
-        dropout: Optional 3D spatial dropout probability.
-        deep_supervision: If True, returns ``(main_logits, aux_logits_list)``
-            during ``model.train()``.
-        negative_slope: Negative slope for LeakyReLU activations.
-    """
-
     def __init__(
         self,
         in_channels: int = 4,
@@ -101,20 +62,18 @@ class SPNet(nn.Module):
         self.deep_supervision = deep_supervision
         self.channels: List[int] = [base_channels * (2**i) for i in range(num_levels)]
 
-        # Entry stem projecting input modalities to base_channels
         self.stem = nn.Sequential(
             nn.Conv3d(in_channels, self.channels[0], kernel_size=3, padding=1, bias=False),
             nn.InstanceNorm3d(self.channels[0], affine=True),
             nn.LeakyReLU(negative_slope=negative_slope, inplace=True),
         )
 
-        # Encoder stages
         self.encoder_stages = nn.ModuleList()
         self.downsamples = nn.ModuleList()
         for level in range(num_levels):
             ch = self.channels[level]
             if level == 0 and lightweight_io_blocks:
-                # Lightweight entry optimization block at full resolution
+                # Use a single S3D block at full resolution to keep VRAM usage down
                 stage: nn.Module = S3DBlock(
                     in_channels=ch,
                     out_channels=ch,
@@ -142,7 +101,6 @@ class SPNet(nn.Module):
                     )
                 )
 
-        # Decoder stages
         self.upsamples = nn.ModuleList()
         self.skip_fusions = nn.ModuleList()
         self.decoder_stages = nn.ModuleList()
@@ -164,7 +122,6 @@ class SPNet(nn.Module):
             )
 
             if level == 0 and lightweight_io_blocks:
-                # Lightweight exit optimization block at full resolution
                 dec_stage: nn.Module = S3DBlock(
                     in_channels=out_ch,
                     out_channels=out_ch,
@@ -186,7 +143,6 @@ class SPNet(nn.Module):
             if deep_supervision and level > 0:
                 self.aux_heads.append(nn.Conv3d(out_ch, num_classes, kernel_size=1))
 
-        # Final 1x1x1 segmentation head (raw logits)
         self.head = nn.Conv3d(self.channels[0], num_classes, kernel_size=1)
 
     def forward(
@@ -194,7 +150,6 @@ class SPNet(nn.Module):
     ) -> Union[torch.Tensor, Tuple[torch.Tensor, List[torch.Tensor]]]:
         skips: List[torch.Tensor] = []
 
-        # Contracting path
         h = self.stem(x)
         for level in range(self.num_levels):
             h = self.encoder_stages[level](h)
@@ -202,7 +157,6 @@ class SPNet(nn.Module):
                 skips.append(h)
                 h = self.downsamples[level](h)
 
-        # Expanding path
         aux_outputs: List[torch.Tensor] = []
         for idx, (up, fuse, stage) in enumerate(
             zip(self.upsamples, self.skip_fusions, self.decoder_stages)
@@ -234,7 +188,6 @@ def build_sp_net(
     dropout: float = 0.0,
     deep_supervision: bool = False,
 ) -> SPNet:
-    """Factory helper for creating an SP-Net (Separable Pyra-Net) model."""
     return SPNet(
         in_channels=in_channels,
         num_classes=num_classes,

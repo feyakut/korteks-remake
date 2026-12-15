@@ -1,15 +1,4 @@
-"""MNIST viability benchmark: Standard CNN Blocks vs. Pyra-Blocks.
-
-Trains identical 3-stage CNN backbones on MNIST, swapping only the
-convolutional block:
-  1. standard_3x3x2 : Classic U-Net / VGG double 3x3 block
-  2. single_5x5     : Single 5x5 convolution ablation
-  3. pyra           : Pyra-Block (5x5 || double 3x3 -> Concat)
-  4. pyra_fused     : Pyra-Block with 1x1 cross-branch fusion
-
-Saves structured JSON metrics to ``results/mnist_benchmark.json`` and a
-publication-ready comparison plot to ``results/mnist_comparison.png``.
-"""
+"""MNIST benchmark comparing standard conv blocks vs. Pyra-Blocks."""
 
 from __future__ import annotations
 
@@ -22,7 +11,6 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-# Ensure matplotlib uses a writable cache dir in restricted environments
 os.environ.setdefault("MPLCONFIGDIR", "/tmp/matplotlib-korteks")
 
 import matplotlib
@@ -33,7 +21,6 @@ import torch
 import torch.nn as nn
 from sklearn.metrics import f1_score
 
-# Allow running directly as `python3 experiments/mnist_viability.py`
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = REPO_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
@@ -247,7 +234,6 @@ def save_comparison_plot(results: List[Dict[str, Any]], out_path: Path) -> None:
     fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.6), dpi=160)
     fig.patch.set_facecolor("white")
 
-    # Panel 1: Validation Accuracy Curves
     ax = axes[0]
     for r in results:
         c = color_map[r["block_type"]]
@@ -267,7 +253,6 @@ def save_comparison_plot(results: List[Dict[str, Any]], out_path: Path) -> None:
     ax.grid(True, linestyle="--", alpha=0.35)
     ax.legend(fontsize=8.5, loc="lower right")
 
-    # Panel 2: Validation Loss Curves
     ax = axes[1]
     for r in results:
         c = color_map[r["block_type"]]
@@ -286,7 +271,6 @@ def save_comparison_plot(results: List[Dict[str, Any]], out_path: Path) -> None:
     ax.set_ylabel("Cross-Entropy Loss")
     ax.grid(True, linestyle="--", alpha=0.35)
 
-    # Panel 3: Test Accuracy vs. Parameter Count (Efficiency)
     ax = axes[2]
     label_offsets = {
         "standard_3x3x2": (0, -28),

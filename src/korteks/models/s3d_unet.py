@@ -1,19 +1,4 @@
-"""S3D-UNet: Separable 3D U-Net for volumetric brain tumor segmentation.
-
-NOTE: This module is a clean-room PyTorch recreation of S3D-UNet built strictly
-for testing and head-to-head benchmarking against SP-Net.
-
-Reference:
-    Chen, W., Liu, B., Peng, S., Sun, J., & Qiao, X. (2018).
-    "S3D-UNet: Separable 3D U-Net for Brain Tumor Segmentation."
-    MICCAI Brainlesion Workshop (BrainLes 2018), LNCS 11384, pp. 358-368.
-
-Default BraTS configuration:
-  - Input:  (B, 4, D, H, W) — 4 MRI modalities (T1, T1ce, T2, FLAIR), typically 128^3 patches
-  - Levels: 5 stages with channel progression [16, 32, 64, 128, 256]
-  - Blocks: 1 S3D block at level 1 (entry/exit), 2 S3D blocks at levels 2-5
-  - Output: (B, num_classes, D, H, W) raw segmentation logits
-"""
+"""S3D-UNet (Chen et al., 2018), recreated for testing and benchmarking against SP-Net."""
 
 from __future__ import annotations
 
@@ -47,20 +32,6 @@ def _make_s3d_stage(
 
 
 class S3DUNet(nn.Module):
-    """5-level Separable 3D U-Net (Chen et al., 2018) for brain tumor segmentation.
-
-    Args:
-        in_channels: Number of input MRI modalities (4 for BraTS: T1, T1ce, T2, FLAIR).
-        num_classes: Number of output segmentation classes (4 for BraTS multi-class
-            or 3 for overlapping multi-label WT/TC/ET regions).
-        base_channels: Feature width at level 1; doubles at each encoder level.
-        num_levels: Total number of resolution levels including bottleneck (default 5).
-        kernel_size: Separable kernel size inside S3D blocks (default 3).
-        dropout: Optional 3D spatial dropout inside S3D blocks.
-        deep_supervision: If True, returns ``(main_logits, aux_logits_list)`` during
-            ``model.train()`` for multi-scale deep supervision losses.
-    """
-
     def __init__(
         self,
         in_channels: int = 4,
@@ -82,14 +53,13 @@ class S3DUNet(nn.Module):
         self.deep_supervision = deep_supervision
         self.channels: List[int] = [base_channels * (2**i) for i in range(num_levels)]
 
-        # Level 1 entry stem + 1 S3D block
         self.stem = nn.Sequential(
             nn.Conv3d(in_channels, self.channels[0], kernel_size=3, padding=1, bias=False),
             nn.InstanceNorm3d(self.channels[0], affine=True),
             nn.LeakyReLU(negative_slope=negative_slope, inplace=True),
         )
 
-        # Encoder stages (Level 1 has 1 S3D block; Levels 2..L have 2 S3D blocks)
+        # Level 1 uses a single S3D block; deeper levels use two (Chen et al., 2018)
         self.encoder_stages = nn.ModuleList()
         self.downsamples = nn.ModuleList()
         for level in range(num_levels):
@@ -112,7 +82,6 @@ class S3DUNet(nn.Module):
                     )
                 )
 
-        # Decoder stages (mirroring encoder from bottleneck back to Level 1)
         self.upsamples = nn.ModuleList()
         self.skip_fusions = nn.ModuleList()
         self.decoder_stages = nn.ModuleList()
@@ -145,7 +114,6 @@ class S3DUNet(nn.Module):
             if deep_supervision and level > 0:
                 self.aux_heads.append(nn.Conv3d(out_ch, num_classes, kernel_size=1))
 
-        # Final 1x1x1 segmentation head (raw logits)
         self.head = nn.Conv3d(self.channels[0], num_classes, kernel_size=1)
 
     def forward(
@@ -153,7 +121,6 @@ class S3DUNet(nn.Module):
     ) -> Union[torch.Tensor, Tuple[torch.Tensor, List[torch.Tensor]]]:
         skips: List[torch.Tensor] = []
 
-        # Contracting path
         h = self.stem(x)
         for level in range(self.num_levels):
             h = self.encoder_stages[level](h)
@@ -161,7 +128,6 @@ class S3DUNet(nn.Module):
                 skips.append(h)
                 h = self.downsamples[level](h)
 
-        # Expanding path
         aux_outputs: List[torch.Tensor] = []
         for idx, (up, fuse, stage) in enumerate(
             zip(self.upsamples, self.skip_fusions, self.decoder_stages)
@@ -191,7 +157,6 @@ def build_s3d_unet(
     dropout: float = 0.0,
     deep_supervision: bool = False,
 ) -> S3DUNet:
-    """Factory helper for creating an S3D-UNet segmentation model."""
     return S3DUNet(
         in_channels=in_channels,
         num_classes=num_classes,

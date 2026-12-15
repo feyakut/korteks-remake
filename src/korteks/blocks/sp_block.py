@@ -1,14 +1,4 @@
-"""Separable 3D Pyra-Block (SP-Block) for SP-Net.
-
-Combines the multi-scale parallel **Pyra-Block** design (5x5x5 || double 3x3x3)
-with the multi-view **S3D** separable 3D residual blocks from Chen et al. (2018):
-  - Deep fine-scale branch: Full-width double S3DBlock(kernel_size=3) preserving
-    fine local boundaries (e.g., enhancing tumor rims).
-  - Wide context branch:    Multi-view separable 5x5x5 extractor across axial,
-    sagittal, and coronal planes for broad macro-scale context (e.g., edema).
-  - Multi-scale fusion:     Channel concatenation -> 3D Squeeze-and-Excitation
-    channel recalibration -> 1x1x1 projection added as a gated residual refinement.
-"""
+"""Separable 3D Pyra-Block (SP-Block) for SP-Net."""
 
 from __future__ import annotations
 
@@ -23,8 +13,6 @@ from korteks.blocks.s3d_block import (
 
 
 class _MultiViewSeparable5x5(nn.Module):
-    """Parallel axial/sagittal/coronal 5x5x5 separable 3D feature extractor."""
-
     def __init__(
         self,
         in_channels: int,
@@ -58,8 +46,6 @@ class _MultiViewSeparable5x5(nn.Module):
 
 
 class _SqueezeExcite3D(nn.Module):
-    """Lightweight 3D channel attention for adaptive multi-scale branch weighting."""
-
     def __init__(self, channels: int, reduction: int = 4) -> None:
         super().__init__()
         hidden = max(8, channels // reduction)
@@ -76,24 +62,7 @@ class _SqueezeExcite3D(nn.Module):
 
 
 class SeparablePyraBlock3D(nn.Module):
-    """Full-width multi-scale Separable 3D Pyra-Block with SE channel fusion.
-
-    Runs a full-width double ``S3DBlock(kernel_size=3)`` pathway in parallel
-    with a multi-view separable ``5x5x5`` pathway, concatenates both along the
-    channel axis, adaptively recalibrates the multi-scale channels via 3D
-    Squeeze-and-Excitation, and projects back to ``out_channels`` as a learnable
-    residual refinement on top of the fine-scale pathway.
-
-    Args:
-        in_channels: Number of input feature channels.
-        out_channels: Output feature channels (defaults to ``in_channels``; >= 6).
-        branch_5x5_ratio: Width of the parallel 5x5x5 branch relative to
-            ``out_channels`` (default 0.5, i.e., ``out_channels // 2``).
-        fuse_1x1: Kept for API compatibility; always fuses concatenated channels
-            back to ``out_channels`` via a 1x1x1 projection.
-        dropout: Optional 3D spatial dropout probability.
-        negative_slope: Negative slope for LeakyReLU activations.
-    """
+    """Parallel double S3D-3x3x3 and multi-view separable 5x5x5 with SE channel fusion."""
 
     def __init__(
         self,
@@ -120,7 +89,6 @@ class SeparablePyraBlock3D(nn.Module):
         self.c5 = c5
         cat_ch = out_ch + c5
 
-        # Full-width fine-scale double 3x3x3 separable pathway
         self.branch_s3d_3x3x2 = nn.Sequential(
             S3DBlock(
                 in_channels=in_channels,
@@ -137,15 +105,12 @@ class SeparablePyraBlock3D(nn.Module):
                 negative_slope=negative_slope,
             ),
         )
-
-        # Parallel wide-context 5x5x5 multi-view separable pathway
         self.branch_s3d_5x5 = _MultiViewSeparable5x5(
             in_channels=in_channels,
             out_channels=c5,
             negative_slope=negative_slope,
         )
 
-        # Adaptive multi-scale channel weighting + 1x1x1 fusion back to out_ch
         self.se = _SqueezeExcite3D(cat_ch, reduction=4)
         self.fuse = nn.Sequential(
             nn.Conv3d(cat_ch, out_ch, kernel_size=1, bias=False),

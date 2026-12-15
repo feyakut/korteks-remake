@@ -1,19 +1,4 @@
-"""2D Pyra-Block and baseline convolutional blocks.
-
-In standard CNN and U-Net architectures, two stacked 3x3 convolutions are
-commonly used in place of a single 5x5 convolution (achieving the same 5x5
-effective receptive field with added nonlinearity).
-
-A **Pyra-Block** runs both pathways in parallel on the same input feature map
-and concatenates their outputs along the channel dimension:
-    - Wide branch:  Conv2d(5x5) -> BatchNorm -> ReLU
-    - Deep branch:  Conv2d(3x3) -> BatchNorm -> ReLU -> Conv2d(3x3) -> BatchNorm -> ReLU
-    - Output:       Concat([wide, deep], dim=1)  [optionally followed by 1x1 fusion]
-
-This 2D implementation serves as the foundational building block validated on
-MNIST before extending to 3D Pyra-Net and Separable Pyra-Net (SP-Net) for
-volumetric brain tumor segmentation.
-"""
+"""2D Pyra-Block and baseline convolutional blocks."""
 
 from __future__ import annotations
 
@@ -22,8 +7,6 @@ import torch.nn as nn
 
 
 class StandardConvBlock2D(nn.Module):
-    """Standard double 3x3 convolutional block: (Conv3x3 -> BN -> ReLU) x 2."""
-
     def __init__(
         self,
         in_channels: int,
@@ -48,8 +31,6 @@ class StandardConvBlock2D(nn.Module):
 
 
 class Single5x5ConvBlock2D(nn.Module):
-    """Single 5x5 convolutional block ablation: Conv5x5 -> BN -> ReLU."""
-
     def __init__(
         self,
         in_channels: int,
@@ -71,25 +52,7 @@ class Single5x5ConvBlock2D(nn.Module):
 
 
 class PyraBlock2D(nn.Module):
-    """Multi-scale parallel Pyra-Block (5x5 || double 3x3 -> Concat).
-
-    Splits ``out_channels`` across two parallel branches:
-      1. ``branch_5x5``: Single 5x5 convolution capturing broad single-step spatial context.
-      2. ``branch_3x3x2``: Two stacked 3x3 convolutions capturing finer hierarchical
-         features with an identical 5x5 effective receptive field and extra nonlinearity.
-
-    Their feature maps are concatenated along the channel axis to produce exactly
-    ``out_channels`` channels, making ``PyraBlock2D`` a direct drop-in replacement
-    for ``StandardConvBlock2D``.
-
-    Args:
-        in_channels: Number of input feature channels.
-        out_channels: Total number of output feature channels (must be >= 2).
-        branch_5x5_ratio: Fraction of ``out_channels`` allocated to the 5x5 branch.
-        fuse_1x1: If True, apply a 1x1 Conv -> BN -> ReLU after concatenation for
-            immediate cross-branch channel mixing.
-        dropout: Optional 2D spatial dropout probability applied at block output.
-    """
+    """Parallel 5x5 and double 3x3 convolutions concatenated along channels."""
 
     def __init__(
         self,
@@ -139,8 +102,5 @@ class PyraBlock2D(nn.Module):
         self.dropout: nn.Module = nn.Dropout2d(p=dropout) if dropout > 0.0 else nn.Identity()
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        out_5x5 = self.branch_5x5(x)
-        out_3x3x2 = self.branch_3x3x2(x)
-        out = torch.cat([out_5x5, out_3x3x2], dim=1)
-        out = self.fuse(out)
-        return self.dropout(out)
+        out = torch.cat([self.branch_5x5(x), self.branch_3x3x2(x)], dim=1)
+        return self.dropout(self.fuse(out))

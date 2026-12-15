@@ -1,4 +1,4 @@
-"""Simple 2D CNN classifier for MNIST comparing standard blocks vs. Pyra-Blocks."""
+"""3-stage 2D CNN for comparing standard conv blocks and Pyra-Blocks on MNIST."""
 
 from __future__ import annotations
 
@@ -30,13 +30,6 @@ def _make_block(
 
 
 class MNISTClassifier(nn.Module):
-    """Three-stage CNN for 28x28 grayscale MNIST classification.
-
-    All architectural choices (stage widths, downsampling, global pooling, and
-    classification head) are held identical across block variants so that the
-    comparison isolates the impact of the convolutional block itself.
-    """
-
     def __init__(
         self,
         block_type: BlockType = "pyra",
@@ -52,13 +45,10 @@ class MNISTClassifier(nn.Module):
         c3 = base_channels * 4
 
         self.features = nn.Sequential(
-            # Stage 1: 28x28 -> 14x14
             _make_block(block_type, in_channels, c1),
             nn.MaxPool2d(kernel_size=2, stride=2),
-            # Stage 2: 14x14 -> 7x7
             _make_block(block_type, c1, c2),
             nn.MaxPool2d(kernel_size=2, stride=2),
-            # Stage 3: 7x7 -> 1x1
             _make_block(block_type, c2, c3),
             nn.AdaptiveAvgPool2d(1),
         )
@@ -69,8 +59,7 @@ class MNISTClassifier(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        x = self.features(x)
-        return self.classifier(x)
+        return self.classifier(self.features(x))
 
 
 def build_mnist_model(
@@ -78,7 +67,6 @@ def build_mnist_model(
     base_channels: int = 32,
     head_dropout: float = 0.25,
 ) -> MNISTClassifier:
-    """Factory helper for creating a configured MNISTClassifier."""
     return MNISTClassifier(
         block_type=block_type,
         base_channels=base_channels,

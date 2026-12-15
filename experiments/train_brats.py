@@ -1,10 +1,4 @@
-"""Resumable 3D brain tumor segmentation training script (S3D-UNet & SP-Net).
-
-Designed for MSD Task01_BrainTumour on CUDA GPUs (Colab Pro L4 / A100):
-  - Mixed precision (bf16 on Ampere/Ada GPUs, fp16 fallback)
-  - Foreground-biased 3D patch training + Gaussian sliding-window validation
-  - Automatic checkpointing (last.pt + best.pt) and seamless --resume support
-"""
+"""3D brain tumor segmentation training and evaluation script (S3D-UNet & SP-Net)."""
 
 from __future__ import annotations
 
@@ -86,7 +80,6 @@ def build_model(args: argparse.Namespace) -> nn.Module:
 
 
 def load_case_list(args: argparse.Namespace) -> Tuple[List[Dict[str, str]], bool]:
-    """Return ``(cases, is_cached)`` from either cache manifest or raw MSD directory."""
     if args.cache_dir is not None:
         cache_dir = Path(args.cache_dir)
         manifest_path = cache_dir / "manifest.json"
@@ -171,7 +164,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--preprocess-only", action="store_true", help="Only build SSD cache and exit")
     parser.add_argument("--output-dir", type=str, default="runs/sp_net", help="Checkpoint & log directory")
 
-    # Model config
     parser.add_argument("--base-channels", type=int, default=16)
     parser.add_argument("--num-levels", type=int, default=5)
     parser.add_argument("--blocks-per-stage", type=int, default=1, help="SP-Blocks per deep level (SP-Net)")
@@ -179,7 +171,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dropout", type=float, default=0.0)
     parser.add_argument("--deep-supervision", action="store_true")
 
-    # Training config
     parser.add_argument("--patch-size", type=int, default=128)
     parser.add_argument("--epochs", type=int, default=60)
     parser.add_argument("--batch-size", type=int, default=2)

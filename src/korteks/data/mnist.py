@@ -1,9 +1,4 @@
-"""MNIST dataset downloader and PyTorch Dataset/DataLoader utilities.
-
-Downloads the standard MNIST IDX gzip archives into a local ``data/mnist``
-directory without requiring ``torchvision``, verifies MD5 checksums, and
-exposes standard PyTorch ``Dataset`` and ``DataLoader`` objects.
-"""
+"""MNIST IDX downloader and PyTorch Dataset/DataLoader utilities."""
 
 from __future__ import annotations
 
@@ -43,10 +38,6 @@ def _md5(path: Path) -> str:
 
 
 def download_mnist(data_dir: str | Path = "data") -> Path:
-    """Download and verify MNIST IDX files into ``<data_dir>/mnist``.
-
-    Returns the path to the ``mnist`` directory containing the four ``.gz`` files.
-    """
     mnist_dir = Path(data_dir) / "mnist"
     mnist_dir.mkdir(parents=True, exist_ok=True)
 
@@ -68,7 +59,7 @@ def download_mnist(data_dir: str | Path = "data") -> Path:
                     )
                 last_err = None
                 break
-            except Exception as exc:  # pragma: no cover - network fallback
+            except Exception as exc:  # pragma: no cover
                 last_err = exc
                 if dest.exists():
                     dest.unlink()
@@ -98,8 +89,6 @@ def _read_idx_labels(path: Path) -> np.ndarray:
 
 
 class MNISTDataset(Dataset):
-    """PyTorch Dataset for MNIST stored in IDX gzip format."""
-
     def __init__(
         self,
         data_dir: str | Path = "data",
@@ -114,7 +103,6 @@ class MNISTDataset(Dataset):
         images = _read_idx_images(mnist_dir / MNIST_FILES[img_key][0])
         labels = _read_idx_labels(mnist_dir / MNIST_FILES[lbl_key][0])
 
-        # Convert to float32 tensor of shape (N, 1, 28, 28) in [0, 1]
         tensor_images = torch.from_numpy(images.copy()).float().unsqueeze(1) / 255.0
         if normalize:
             tensor_images = (tensor_images - MNIST_MEAN) / MNIST_STD
@@ -137,7 +125,6 @@ def get_mnist_dataloaders(
     download: bool = True,
     num_workers: int = 0,
 ) -> Tuple[DataLoader, DataLoader, DataLoader]:
-    """Return ``(train_loader, val_loader, test_loader)`` for MNIST."""
     full_train = MNISTDataset(data_dir=data_dir, train=True, download=download)
     test_ds = MNISTDataset(data_dir=data_dir, train=False, download=download)
 
