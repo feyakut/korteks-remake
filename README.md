@@ -1,7 +1,7 @@
 # KORTEKS Remake
 
 PyTorch reconstruction of the 3D brain tumor segmentation architecture originally developed for the project **KORTEKS** (TÜBİTAK 2204-A) that was developed by me in 2023.
-The original Turkish report can be read [here](korteks_ai_part_turkish.pdf)
+The original Turkish report can be read [here](korteks_ai_part_turkish.pdf).
 
 ## Pyra-Block
 
